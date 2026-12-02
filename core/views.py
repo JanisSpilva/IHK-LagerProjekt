@@ -153,11 +153,7 @@ def compare_documents(request):
     for invoice in invoices:
         result = build_invoice_comparison(invoice)
 
-        new_status = result['invoice_status']
-
-        if invoice.status != new_status:
-            invoice.status = new_status
-            invoice.save(update_fields=['status'])
+        invoice.status = result['invoice_status']
 
         grouped_results.append(result)
 

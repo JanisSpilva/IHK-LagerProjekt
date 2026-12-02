@@ -45,6 +45,7 @@ class DeliveryItemInline(admin.TabularInline):
 
 @admin.register(Invoice)
 class InvoiceAdmin(admin.ModelAdmin):
+    readonly_fields = ('status',)
     form = InvoiceAdminForm
     list_display = ('invoice_number', 'supplier_name', 'invoice_date', 'status')
     inlines = [InvoiceItemInline]

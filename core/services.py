@@ -1,4 +1,4 @@
-
+from .models import Invoice
 from collections import defaultdict
 
 
@@ -104,3 +104,23 @@ def build_invoice_comparison(invoice):
             for unit in total_expected
         },
     }
+
+def refresh_invoice_status(invoice_id, using='default'):
+    if invoice_id is None:
+        return
+
+    invoice = Invoice.objects.using(using).prefetch_related(
+        'items',
+        'delivery_notes__items'
+    ).filter(pk=invoice_id).first()
+
+    if invoice is None:
+        return
+
+    result = build_invoice_comparison(invoice)
+    new_status = result['invoice_status']
+
+    if invoice.status != new_status:
+        Invoice.objects.using(using).filter(
+            pk=invoice_id
+        ).update(status=new_status)
