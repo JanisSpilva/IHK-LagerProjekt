@@ -1,8 +1,16 @@
 from django import forms
 from .models import Invoice, InvoiceItem, DeliveryNote, DeliveryItem, StockMovement
-
+from django.core.files.uploadedfile import UploadedFile
+from .validators import validate_document
 
 class InvoiceForm(forms.ModelForm):
+    def clean_file(self):
+        file = self.cleaned_data.get('file')
+
+        if isinstance(file, UploadedFile):
+            validate_document(file)
+
+        return file
     class Meta:
         model = Invoice
         fields = ['invoice_number', 'supplier_name', 'invoice_date', 'file']
@@ -52,6 +60,13 @@ class InvoiceItemForm(forms.ModelForm):
 
 
 class DeliveryNoteForm(forms.ModelForm):
+    def clean_file(self):
+        file = self.cleaned_data.get('file')
+
+        if isinstance(file, UploadedFile):
+            validate_document(file)
+
+        return file
     class Meta:
         model = DeliveryNote
         fields = ['invoice', 'delivery_number', 'supplier_name', 'delivery_date', 'file']

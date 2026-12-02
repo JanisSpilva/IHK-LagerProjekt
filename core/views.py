@@ -1,4 +1,5 @@
-from django.http import HttpResponse
+from django.http import HttpResponse, FileResponse, Http404
+from pathlib import Path
 from collections import defaultdict
 
 from openpyxl.styles import Font
@@ -602,4 +603,35 @@ def export_stock(request):
     wb.save(response)
     return response
 
+def protected_document_response(document):
+    if not document:
+        raise Http404("Keine Datei vorhanden.")
 
+    try:
+        file = document.open('rb')
+    except FileNotFoundError:
+        raise Http404("Datei nicht gefunden.")
+
+    response = FileResponse(
+        file,
+        as_attachment=True,
+        filename=Path(document.name).name,
+        content_type='application/octet-stream'
+    )
+
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'private, no-store'
+
+    return response
+
+
+@login_required
+def invoice_file(request, invoice_id):
+    invoice = get_object_or_404(Invoice, id=invoice_id)
+    return protected_document_response(invoice.file)
+
+
+@login_required
+def delivery_file(request, delivery_id):
+    delivery = get_object_or_404(DeliveryNote, id=delivery_id)
+    return protected_document_response(delivery.file)

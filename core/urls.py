@@ -35,4 +35,6 @@ urlpatterns = [
 
     path('export/invoices/', views.export_invoices, name='export_invoices_excel'),
     path('export/stock/', views.export_stock, name='export_stock_excel'),
+    path('invoices/<int:invoice_id>/file/', views.invoice_file, name='invoice_file'),
+    path('deliveries/<int:delivery_id>/file/', views.delivery_file, name='delivery_file'),
     ]
