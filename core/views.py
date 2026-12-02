@@ -8,6 +8,7 @@ from openpyxl.utils import get_column_letter
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from .services import build_invoice_comparison
 
 from .forms import (
     DeliveryItemForm,
@@ -142,71 +143,27 @@ def delivery_item_add(request, delivery_id):
 
 @login_required
 def compare_documents(request):
-    invoices = Invoice.objects.prefetch_related('items', 'delivery_notes__items').all()
+    invoices = Invoice.objects.prefetch_related(
+        'items',
+        'delivery_notes__items'
+    ).all()
+
     grouped_results = []
 
     for invoice in invoices:
-        delivered_map = defaultdict(int)
-        linked_deliveries = list(invoice.delivery_notes.all())
+        result = build_invoice_comparison(invoice)
 
-        for delivery_note in linked_deliveries:
-            for delivery_item in delivery_note.items.all():
-                key = delivery_item.item_name.strip().lower()
-                delivered_map[key] += delivery_item.quantity
+        new_status = result['invoice_status']
 
-        invoice_status = 'complete' if invoice.items.exists() else 'open'
-        item_results = []
-        total_expected = defaultdict(int)
-        total_delivered = defaultdict(int)
+        if invoice.status != new_status:
+            invoice.status = new_status
+            invoice.save(update_fields=['status'])
 
-        for invoice_item in invoice.items.all():
-            key = invoice_item.item_name.strip().lower()
-            delivered_qty = delivered_map.get(key, 0)
-            difference = delivered_qty - invoice_item.quantity
+        grouped_results.append(result)
 
-            total_expected[invoice_item.unit] += invoice_item.quantity
-            total_delivered[invoice_item.unit] += delivered_qty
-
-            if delivered_qty == 0:
-                status = 'Offen'
-                invoice_status = 'open'
-            elif delivered_qty < invoice_item.quantity:
-                status = 'In Bearbeitung'
-                invoice_status = 'partial'
-            elif delivered_qty == invoice_item.quantity:
-                status = 'Abgeschlossen'
-                if invoice_status not in ['open', 'partial', 'difference']:
-                    invoice_status = 'complete'
-            else:
-                status = 'Differenz'
-                invoice_status = 'difference'
-
-            item_results.append({
-                'item_name': invoice_item.item_name,
-                'expected_quantity': invoice_item.quantity,
-                'delivered_quantity': delivered_qty,
-                'difference': difference,
-                'unit': invoice_item.unit,
-                'status': status,
-            })
-
-        invoice.status = invoice_status
-        invoice.save()
-
-        grouped_results.append({
-            'invoice': invoice,
-            'deliveries': linked_deliveries,
-            'items': item_results,
-            'total_expected': dict(total_expected),
-            'total_delivered': dict(total_delivered),
-            'total_difference': {
-                unit: total_delivered[unit] - total_expected[unit]
-                for unit in total_expected
-            },
-        })
-
-    return render(request, 'core/compare.html', {'grouped_results': grouped_results})
-
+    return render(request, 'core/compare.html', {
+        'grouped_results': grouped_results
+    })
 
 @login_required
 def stock_list(request):
