@@ -15,7 +15,12 @@
             <a class="btn btn-sm btn-light" href="/deliveries/">Lieferungen</a>
             <a class="btn btn-sm btn-light" href="/compare/">Vergleichen</a>
             <a class="btn btn-sm btn-light" href="/stock/">Lager</a>
-            <a class="btn btn-sm btn-warning" href="/logout/">Abmelden</a>
+            <form method="post" action="{% url 'logout' %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-warning">
+                    Abmelden
+                </button>
+            </form>
         </div>
     </div>
 </nav>
