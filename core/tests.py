@@ -1,4 +1,10 @@
+from tempfile import TemporaryDirectory
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.exceptions import ValidationError
+from django.test import override_settings
+from PIL import Image
 
+from .validators import validate_document
 from datetime import date
 
 from django.test import TestCase
@@ -307,3 +313,194 @@ class ExcelExportTests(TestCase):
         self.assertEqual(sheet['B2'].value, 100)
         self.assertEqual(sheet['B2'].data_type, 'n')
         self.assertEqual(sheet['C2'].value, 'Stk')
+
+
+class DocumentValidationTests(TestCase):
+
+    def test_pdf_signature_accepted(self):
+        file = SimpleUploadedFile(
+            'rechnung.pdf',
+            b'%PDF-1.4\nTest document',
+            content_type='application/pdf'
+        )
+
+        validate_document(file)
+
+    def test_valid_png_accepted(self):
+        buffer = BytesIO()
+
+        Image.new('RGB', (10, 10)).save(
+            buffer, format='PNG'
+        )
+
+        file = SimpleUploadedFile(
+            'rechnung.png',
+            buffer.getvalue(),
+            content_type='image/png'
+        )
+
+        validate_document(file)
+
+    def test_invalid_extension_rejected(self):
+        file = SimpleUploadedFile(
+            'rechnung.txt',
+            b'Test document'
+        )
+
+        with self.assertRaises(ValidationError):
+            validate_document(file)
+
+    def test_fake_pdf_rejected(self):
+        file = SimpleUploadedFile(
+            'rechnung.pdf',
+            b'This is not a PDF',
+            content_type='application/pdf'
+        )
+
+        with self.assertRaises(ValidationError):
+            validate_document(file)
+
+    def test_fake_image_rejected(self):
+        file = SimpleUploadedFile(
+            'rechnung.png',
+            b'This is not an image',
+            content_type='image/png'
+        )
+
+        with self.assertRaises(ValidationError):
+            validate_document(file)
+
+    def test_oversized_file_rejected(self):
+        file = SimpleUploadedFile(
+            'rechnung.pdf',
+            b'%PDF-1.4' + b'0' * (10 * 1024 * 1024),
+            content_type='application/pdf'
+        )
+
+        with self.assertRaises(ValidationError):
+            validate_document(file)
+
+class ProtectedDocumentTests(TestCase):
+
+    def setUp(self):
+        self.temp_media = TemporaryDirectory()
+        self.addCleanup(self.temp_media.cleanup)
+
+        self.media_settings = override_settings(
+            MEDIA_ROOT=self.temp_media.name
+        )
+
+        self.media_settings.enable()
+        self.addCleanup(self.media_settings.disable)
+
+        self.user = get_user_model().objects.create_user(
+            username='documentuser',
+            password='TemporaryTestPassword123!'
+        )
+
+        self.invoice = Invoice.objects.create(
+            invoice_number='SEC-001',
+            supplier_name='Testlieferant',
+            invoice_date=date.today(),
+            file=SimpleUploadedFile(
+                'rechnung.pdf',
+                b'%PDF-1.4\nTest document',
+                content_type='application/pdf'
+            )
+        )
+
+        self.delivery = DeliveryNote.objects.create(
+            invoice=self.invoice,
+            delivery_number='SEC-LS-001',
+            supplier_name='Testlieferant',
+            delivery_date=date.today(),
+            file=SimpleUploadedFile(
+                'lieferschein.pdf',
+                b'%PDF-1.4\nTest delivery',
+                content_type='application/pdf'
+            )
+        )
+
+    def test_invoice_download_requires_login(self):
+        response = self.client.get(
+            reverse(
+                'invoice_file',
+                args=[self.invoice.pk]
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            response.url.startswith('/login/')
+        )
+
+    def test_authenticated_invoice_download(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse(
+                'invoice_file',
+                args=[self.invoice.pk]
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertIn(
+            'attachment',
+            response['Content-Disposition']
+        )
+
+        self.assertEqual(
+            response['X-Content-Type-Options'],
+            'nosniff'
+        )
+
+        self.assertEqual(
+            b''.join(response.streaming_content),
+            b'%PDF-1.4\nTest document'
+        )
+
+    def test_delivery_download_requires_login(self):
+        response = self.client.get(
+            reverse(
+                'delivery_file',
+                args=[self.delivery.pk]
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            response.url.startswith('/login/')
+        )
+
+    def test_authenticated_delivery_download(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse(
+                'delivery_file',
+                args=[self.delivery.pk]
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertIn(
+            'attachment',
+            response['Content-Disposition']
+        )
+
+        self.assertEqual(
+            b''.join(response.streaming_content),
+            b'%PDF-1.4\nTest delivery'
+        )
+
+    def test_direct_media_access_blocked(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            self.invoice.file.url
+        )
+
+        self.assertEqual(response.status_code, 404)
