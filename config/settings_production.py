@@ -9,6 +9,19 @@ from .settings import *
 # Production configuration
 DEBUG = False
 
+SECRET_KEY = os.environ.get(
+    'DJANGO_PRODUCTION_SECRET_KEY', ''
+)
+
+if (
+    len(SECRET_KEY) < 50
+    or len(set(SECRET_KEY)) < 5
+    or SECRET_KEY.startswith('django-insecure-')
+):
+    raise ImproperlyConfigured(
+        'Production requires a strong secret key.'
+    )
+
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(

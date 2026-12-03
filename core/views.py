@@ -328,7 +328,12 @@ def invoice_delete(request, invoice_id):
 
     return render(request, 'core/confirm_delete.html', {
         'title': 'Rechnung löschen',
-        'message': f'Sind Sie sicher, dass Sie die Rechnung <span class="text-danger fw-bold fs-6">"{invoice.invoice_number}"</span> löschen möchten? Alle verknüpften Rechnungspositionen und Lieferscheine werden ebenfalls gelöscht.'
+        'message': (
+            f'Sind Sie sicher, dass Sie die Rechnung '
+            f'"{invoice.invoice_number}" löschen möchten? '
+            'Alle verknüpften Rechnungspositionen und '
+            'Lieferscheine werden ebenfalls gelöscht.'
+        )
     })
 
 
@@ -361,7 +366,10 @@ def delivery_delete(request, delivery_id):
 
     return render(request, 'core/confirm_delete.html', {
         'title': 'Lieferschein löschen',
-        'message': f'Sind Sie sicher, dass Sie den Lieferschein <span class="text-danger fw-bold fs-6">"{delivery.delivery_number}"</span> löschen möchten?'
+        'message': (
+            f'Sind Sie sicher, dass Sie den Lieferschein '
+            f'"{delivery.delivery_number}" löschen möchten?'
+        )
     })
 
 

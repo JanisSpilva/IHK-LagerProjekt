@@ -53,7 +53,7 @@ class InvoiceAdmin(admin.ModelAdmin):
 
 @admin.register(DeliveryNote)
 class DeliveryNoteAdmin(admin.ModelAdmin):
-    form = InvoiceAdminForm
+    form = DeliveryNoteAdminForm
     list_display = ('delivery_number', 'supplier_name', 'delivery_date')
     inlines = [DeliveryItemInline]
 
