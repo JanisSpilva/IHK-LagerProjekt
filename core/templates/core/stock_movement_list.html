@@ -21,7 +21,7 @@
     <tr>
         <td>{{ movement.stock_item.item_name }}</td>
         <td>{{ movement.get_movement_type_display }}</td>
-        <td>{{ movement.quantity_change }}</td>
+        <td>{{ movement.quantity_change }} {{ movement.stock_item.unit }}</td>
         <td>{{ movement.reason }}</td>
         <td>{{ movement.created_at }}</td>
         <td>
