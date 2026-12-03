@@ -73,20 +73,29 @@ class DeliveryItem(models.Model):
 
 
 class StockItem(models.Model):
-    item_name = models.CharField(max_length=255, unique=True)
+    item_name = models.CharField(max_length=255)
     current_quantity = models.IntegerField(default=0)
     unit = models.CharField(max_length=50, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['item_name', 'unit'],
+                name='unique_stock_article_unit'
+            )
+        ]
+
     def __str__(self):
-        return f"{self.item_name}: {self.current_quantity}"
+        return f"{self.item_name}: {self.current_quantity} {self.unit}"
 
 
 class StockMovement(models.Model):
     MOVEMENT_TYPES = [
-        ('correction', 'Korrektur/Endern'),
+        ('goods_receipt', 'Wareneingang'),
+        ('correction', 'Korrektur'),
         ('damage', 'Schaden'),
-        ('return', 'Retour'),
+        ('return', 'Retoure'),
     ]
 
     stock_item = models.ForeignKey(StockItem, on_delete=models.CASCADE, related_name='movements')

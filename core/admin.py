@@ -60,9 +60,37 @@ class DeliveryNoteAdmin(admin.ModelAdmin):
 
 @admin.register(StockItem)
 class StockItemAdmin(admin.ModelAdmin):
-    list_display = ('item_name', 'current_quantity', 'updated_at')
+    list_display = (
+        'item_name',
+        'current_quantity',
+        'unit',
+        'updated_at'
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(StockMovement)
 class StockMovementAdmin(admin.ModelAdmin):
-    list_display = ('stock_item', 'movement_type', 'quantity_change', 'created_at')
+    list_display = (
+        'stock_item',
+        'movement_type',
+        'quantity_change',
+        'created_at'
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

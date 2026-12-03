@@ -25,8 +25,12 @@
         <td>{{ movement.reason }}</td>
         <td>{{ movement.created_at }}</td>
         <td>
-            <a class="btn btn-sm btn-outline-secondary" href="/stock/movement/{{ movement.id }}/edit/">Bearbeiten</a>
-            <a class="btn btn-sm btn-outline-danger" href="/stock/movement/{{ movement.id }}/delete/">Löschen</a>
+            {% if movement.movement_type != 'goods_receipt' %}
+                <a class="btn btn-sm btn-outline-secondary" href="/stock/movement/{{ movement.id }}/edit/">Bearbeiten</a>
+                <a class="btn btn-sm btn-outline-danger" href="/stock/movement/{{ movement.id }}/delete/">Löschen</a>
+            {% else %}
+                <span class="text-muted">Automatische Buchung</span>
+            {% endif %}
         </td>
     </tr>
     {% empty %}

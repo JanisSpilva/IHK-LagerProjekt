@@ -8,7 +8,14 @@ from openpyxl.utils import get_column_letter
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
-from .services import build_invoice_comparison
+from .services import (
+    build_invoice_comparison,
+    synchronize_stock,
+    recalculate_stock_from_movements,
+)
+
+from django.views.decorators.http import require_POST
+from django.core.exceptions import ValidationError
 
 from .forms import (
     DeliveryItemForm,
@@ -19,6 +26,7 @@ from .forms import (
 )
 from .models import DeliveryItem, DeliveryNote, Invoice, InvoiceItem, StockItem, StockMovement
 
+from django.db import transaction
 
 @login_required
 def dashboard(request):
@@ -176,64 +184,44 @@ def stock_list(request):
 
 
 @login_required
+@require_POST
 def apply_stock_from_deliveries(request):
-    delivery_items = DeliveryItem.objects.all()
-    aggregated = {}
+    try:
+        synchronize_stock(user=request.user)
 
-    for item in delivery_items:
-        item_name = item.item_name.strip()
-
-        if item_name not in aggregated:
-            aggregated[item_name] = {
-                'quantity': 0,
-                'unit': item.unit,
-            }
-
-        aggregated[item_name]['quantity'] += item.quantity
-
-    for item_name, data in aggregated.items():
-        stock_item, _ = StockItem.objects.get_or_create(item_name=item_name)
-
-        quantity = data['quantity']
-        unit = data['unit']
-
-        change = quantity - stock_item.current_quantity
-
-        if change != 0 or stock_item.unit != unit:
-            stock_item.current_quantity = quantity
-            stock_item.unit = unit
-            stock_item.save()
-
-            if change != 0:
-                StockMovement.objects.create(
-                    stock_item=stock_item,
-                    movement_type='goods_receipt',
-                    quantity_change=change,
-                    reason='Automatic stock update from deliveries',
-                    created_by=request.user
-                )
+    except ValidationError as error:
+        return HttpResponse(
+            '; '.join(error.messages),
+            status=409,
+            content_type='text/plain; charset=utf-8'
+        )
 
     return redirect('stock_list')
 
-
 @login_required
+@transaction.atomic
 def stock_movement_create(request):
     if request.method == 'POST':
         form = StockMovementForm(request.POST)
+
         if form.is_valid():
             movement = form.save(commit=False)
             movement.created_by = request.user
             movement.save()
 
-            stock_item = movement.stock_item
-            stock_item.current_quantity += movement.quantity_change
-            stock_item.save()
+            recalculate_stock_from_movements(
+                movement.stock_item_id
+            )
 
             return redirect('stock_list')
+
     else:
         form = StockMovementForm()
-    return render(request, 'core/form.html', {'form': form, 'title': 'Lagerbestand bearbeiten'})
 
+    return render(request, 'core/form.html', {
+        'form': form,
+        'title': 'Lagerbestand bearbeiten'
+    })
 
 @login_required
 def invoice_detail(request, invoice_id):
@@ -408,52 +396,80 @@ def dashboard(request):
     })
 
 
+
 @login_required
+@transaction.atomic
 def stock_movement_edit(request, movement_id):
-    movement = get_object_or_404(StockMovement, id=movement_id)
+    movement = get_object_or_404(
+        StockMovement.objects.exclude(
+            movement_type='goods_receipt'
+        ),
+        id=movement_id
+    )
+
+    old_stock_id = movement.stock_item_id
 
     if request.method == 'POST':
-        form = StockMovementForm(request.POST, instance=movement)
-        if form.is_valid():
-            old_quantity = movement.quantity_change
+        form = StockMovementForm(
+            request.POST,
+            instance=movement
+        )
 
+        if form.is_valid():
             updated = form.save(commit=False)
-            updated.created_by = movement.created_by
             updated.save()
 
-            # adjust stock difference
-            stock_item = updated.stock_item
-            stock_item.current_quantity += (updated.quantity_change - old_quantity)
-            stock_item.save()
+            new_stock_id = updated.stock_item_id
+
+            affected_stock_ids = {
+                old_stock_id,
+                new_stock_id
+            }
+
+            for stock_id in sorted(affected_stock_ids):
+                recalculate_stock_from_movements(
+                    stock_id
+                )
 
             return redirect('stock_movement_list')
+
     else:
         form = StockMovementForm(instance=movement)
 
     return render(request, 'core/form.html', {
         'form': form,
-        'title': f'Lagerbestand bearbeiten'
+        'title': 'Lagerbewegung bearbeiten'
     })
+
 
 
 @login_required
+@transaction.atomic
 def stock_movement_delete(request, movement_id):
-    movement = get_object_or_404(StockMovement, id=movement_id)
+    movement = get_object_or_404(
+        StockMovement.objects.exclude(
+            movement_type='goods_receipt'
+        ),
+        id=movement_id
+    )
 
     if request.method == 'POST':
-        stock_item = movement.stock_item
-
-        # reverse the movement
-        stock_item.current_quantity -= movement.quantity_change
-        stock_item.save()
+        stock_id = movement.stock_item_id
 
         movement.delete()
+
+        recalculate_stock_from_movements(stock_id)
+
         return redirect('stock_movement_list')
 
     return render(request, 'core/confirm_delete.html', {
-        'title': 'Lagerabweichung Löschen',
-        'message': f'Möchten Sie die Bewegung wirklich löschen? "{movement.stock_item.item_name}"?'
+        'title': 'Lagerbewegung löschen',
+        'message': (
+            'Möchten Sie diese Lagerbewegung '
+            'wirklich löschen?'
+        )
     })
+
 
 
 @login_required

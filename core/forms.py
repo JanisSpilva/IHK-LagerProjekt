@@ -163,6 +163,14 @@ class DeliveryItemForm(forms.ModelForm):
 
 
 class StockMovementForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields['movement_type'].choices = [
+            (value, label)
+            for value, label in StockMovement.MOVEMENT_TYPES
+            if value != 'goods_receipt'
+        ]
     class Meta:
         model = StockMovement
         fields = ['stock_item', 'movement_type', 'quantity_change', 'reason']

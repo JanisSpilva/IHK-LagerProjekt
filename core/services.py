@@ -1,6 +1,10 @@
-from .models import Invoice
+from django.db import transaction
+from django.core.exceptions import ValidationError
+
+from .models import Invoice, DeliveryItem, StockItem, StockMovement
 from collections import defaultdict
 
+from django.db.models import Sum
 
 def normalize(value):
     return value.strip().casefold()
@@ -124,3 +128,108 @@ def refresh_invoice_status(invoice_id, using='default'):
         Invoice.objects.using(using).filter(
             pk=invoice_id
         ).update(status=new_status)
+
+@transaction.atomic
+def synchronize_stock(user=None):
+    delivered_quantities = defaultdict(int)
+    article_labels = {}
+
+    # Aggregate all recorded delivery positions
+    for item in DeliveryItem.objects.all():
+        key = (
+            normalize(item.item_name),
+            normalize(item.unit)
+        )
+
+        delivered_quantities[key] += item.quantity
+
+        article_labels.setdefault(
+            key,
+            (item.item_name.strip(), item.unit.strip())
+        )
+
+    # Load existing stock articles
+    existing_stock = {}
+
+    for stock in StockItem.objects.select_for_update():
+        key = (
+            normalize(stock.item_name),
+            normalize(stock.unit)
+        )
+
+        if key in existing_stock:
+            raise ValidationError(
+                'Doppelte Lagerartikel müssen zuerst bereinigt werden.'
+            )
+
+        existing_stock[key] = stock
+
+    # Create missing stock articles
+    for key in delivered_quantities:
+        if key not in existing_stock:
+            name, unit = article_labels[key]
+
+            existing_stock[key] = StockItem.objects.create(
+                item_name=name,
+                unit=unit,
+                current_quantity=0
+            )
+
+    # Synchronize stock and movement history
+    for key, stock in existing_stock.items():
+        delivered = delivered_quantities.get(key, 0)
+
+        recorded_receipts = 0
+        manual_changes = 0
+
+        for movement in stock.movements.all():
+            if movement.movement_type == 'goods_receipt':
+                recorded_receipts += movement.quantity_change
+            else:
+                manual_changes += movement.quantity_change
+
+        receipt_difference = delivered - recorded_receipts
+
+        # Record only the difference
+        if receipt_difference != 0:
+            StockMovement.objects.create(
+                stock_item=stock,
+                movement_type='goods_receipt',
+                quantity_change=receipt_difference,
+                reason='Automatischer Abgleich der Liefermengen',
+                created_by=user
+            )
+
+        # Preserve manual corrections, damages and returns
+        new_quantity = delivered + manual_changes
+
+        if stock.current_quantity != new_quantity:
+            stock.current_quantity = new_quantity
+
+            stock.save(
+                update_fields=[
+                    'current_quantity',
+                    'updated_at'
+                ]
+            )
+@transaction.atomic
+def recalculate_stock_from_movements(stock_id):
+    stock = StockItem.objects.select_for_update().get(
+        pk=stock_id
+    )
+
+    total = stock.movements.aggregate(
+        total=Sum('quantity_change')
+    )['total'] or 0
+
+    if stock.current_quantity != total:
+        stock.current_quantity = total
+
+        stock.save(
+            update_fields=[
+                'current_quantity',
+                'updated_at'
+            ]
+        )
+
+    return stock
