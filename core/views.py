@@ -471,6 +471,12 @@ def stock_movement_delete(request, movement_id):
     })
 
 
+def append_excel_row(worksheet, values):
+    worksheet.append(values)
+
+    for cell in worksheet[worksheet.max_row]:
+        if isinstance(cell.value, str):
+            cell.data_type = 's'
 
 @login_required
 def export_invoices(request):
@@ -500,7 +506,7 @@ def export_invoices(request):
             for item in invoice.items.all()
         ])
 
-        ws.append([
+        append_excel_row(ws, [
             invoice.invoice_number,
             invoice.supplier_name,
             invoice.invoice_date.strftime("%d.%m.%Y"),
@@ -528,6 +534,7 @@ def export_invoices(request):
     return response
 
 
+
 @login_required
 def export_stock(request):
     wb = Workbook()
@@ -537,6 +544,7 @@ def export_stock(request):
     headers = [
         "Artikel",
         "Aktuelle Menge",
+        "Einheit",
         "Aktualisiert am",
     ]
 
@@ -545,12 +553,15 @@ def export_stock(request):
     for cell in ws[1]:
         cell.font = Font(bold=True)
 
-    stock_items = StockItem.objects.all().order_by("item_name")
+    stock_items = StockItem.objects.all().order_by(
+        "item_name", "unit"
+    )
 
     for item in stock_items:
-        ws.append([
+        append_excel_row(ws, [
             item.item_name,
             item.current_quantity,
+            item.unit,
             item.updated_at.strftime("%d.%m.%Y %H:%M"),
         ])
 
@@ -560,14 +571,25 @@ def export_stock(request):
 
         for cell in column:
             if cell.value:
-                max_length = max(max_length, len(str(cell.value)))
+                max_length = max(
+                    max_length,
+                    len(str(cell.value))
+                )
 
-        ws.column_dimensions[column_letter].width = max_length + 2
+        ws.column_dimensions[column_letter].width = min(
+            max_length + 2, 60
+        )
 
     response = HttpResponse(
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        content_type=(
+            "application/vnd.openxmlformats-officedocument"
+            ".spreadsheetml.sheet"
+        )
     )
-    response["Content-Disposition"] = 'attachment; filename="stock.xlsx"'
+
+    response["Content-Disposition"] = (
+        'attachment; filename="stock.xlsx"'
+    )
 
     wb.save(response)
     return response

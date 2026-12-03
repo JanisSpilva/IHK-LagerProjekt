@@ -20,6 +20,9 @@ from .services import (
     recalculate_stock_from_movements,
 )
 
+from io import BytesIO
+from openpyxl import load_workbook
+
 
 class BusinessLogicTests(TestCase):
 
@@ -247,3 +250,60 @@ class SecurityTests(TestCase):
 
         self.assertEqual(response.status_code, 405)
 
+
+class ExcelExportTests(TestCase):
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='exportuser',
+            password='TemporaryTestPassword123!'
+        )
+
+        self.client.force_login(self.user)
+
+    def test_invoice_export_prevents_formulas(self):
+        Invoice.objects.create(
+            invoice_number='=1+1',
+            supplier_name='Testlieferant',
+            invoice_date=date.today()
+        )
+
+        response = self.client.get(
+            reverse('export_invoices_excel')
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        workbook = load_workbook(
+            BytesIO(response.content)
+        )
+
+        cell = workbook.active['A2']
+
+        self.assertEqual(cell.value, '=1+1')
+        self.assertEqual(cell.data_type, 's')
+
+    def test_stock_export_prevents_formulas(self):
+        StockItem.objects.create(
+            item_name='=1+1',
+            current_quantity=100,
+            unit='Stk'
+        )
+
+        response = self.client.get(
+            reverse('export_stock_excel')
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        workbook = load_workbook(
+            BytesIO(response.content)
+        )
+
+        sheet = workbook.active
+
+        self.assertEqual(sheet['A2'].value, '=1+1')
+        self.assertEqual(sheet['A2'].data_type, 's')
+        self.assertEqual(sheet['B2'].value, 100)
+        self.assertEqual(sheet['B2'].data_type, 'n')
+        self.assertEqual(sheet['C2'].value, 'Stk')
