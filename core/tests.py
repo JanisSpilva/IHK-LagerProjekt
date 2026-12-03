@@ -504,3 +504,35 @@ class ProtectedDocumentTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+class XSSProtectionTests(TestCase):
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='securityuser',
+            password='TemporaryTestPassword123!'
+        )
+
+        self.client.force_login(self.user)
+
+    def test_invoice_delete_escapes_html(self):
+        payload = '<script>alert(1)</script>'
+
+        invoice = Invoice.objects.create(
+            invoice_number=payload,
+            supplier_name='Testlieferant',
+            invoice_date=date.today()
+        )
+
+        response = self.client.get(
+            reverse('invoice_delete', args=[invoice.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertNotContains(response, payload)
+
+        self.assertContains(
+            response,
+            '&lt;script&gt;alert(1)&lt;/script&gt;'
+        )

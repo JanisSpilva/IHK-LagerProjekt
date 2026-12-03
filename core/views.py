@@ -29,18 +29,6 @@ from .models import DeliveryItem, DeliveryNote, Invoice, InvoiceItem, StockItem,
 from django.db import transaction
 
 @login_required
-def dashboard(request):
-    return render(request, 'core/dashboard.html', {
-        'invoices': Invoice.objects.count(),
-        'deliveries': DeliveryNote.objects.count(),
-        'stock_items': StockItem.objects.count(),
-        'open_invoices': Invoice.objects.filter(status='open').count(),
-        'partial_invoices': Invoice.objects.filter(status='partial').count(),
-        'complete_invoices': Invoice.objects.filter(status='complete').count(),
-    })
-
-
-@login_required
 def invoice_list(request):
     invoices = Invoice.objects.all().order_by('-created_at')
 
@@ -390,6 +378,7 @@ def dashboard(request):
         'open_invoices': Invoice.objects.filter(status='open').count(),
         'partial_invoices': Invoice.objects.filter(status='partial').count(),
         'complete_invoices': Invoice.objects.filter(status='complete').count(),
+        'difference_invoices': Invoice.objects.filter(status='difference').count(),
         'recent_invoices': recent_invoices,
         'recent_deliveries': recent_deliveries,
         'recent_movements': recent_movements,

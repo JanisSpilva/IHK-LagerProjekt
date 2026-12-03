@@ -12,10 +12,11 @@
     </div>
     <div class="col-md-3">
         <select name="status" class="form-select">
-            <option value="">Status</option>
+            <option value="">Alle Status</option>
             <option value="open" {% if status == 'open' %}selected{% endif %}>Offen</option>
             <option value="partial" {% if status == 'partial' %}selected{% endif %}>In Bearbeitung</option>
             <option value="complete" {% if status == 'complete' %}selected{% endif %}>Abgeschlossen</option>
+            <option value="difference" {% if status == 'difference' %}selected{% endif %}>Differenz</option>
         </select>
     </div>
     <div class="col-md-3 d-flex gap-2">
@@ -37,7 +38,7 @@
         <th>Status</th>
         <th>Artikel</th>
         <th>Lieferungen</th>
-        <th>Status</th>
+        <th>Aktionen</th>
     </tr>
     {% for invoice in invoices %}
     <tr>
@@ -70,7 +71,7 @@
             </span>
         </td>
         <td>
-            <a class="btn btn-sm btn-outline-primary" href="/invoices/{{ invoice.id }}/">Offen</a>
+            <a class="btn btn-sm btn-outline-primary" href="/invoices/{{ invoice.id }}/">Anzeigen</a>
             <a class="btn btn-sm btn-outline-secondary" href="/invoices/{{ invoice.id }}/edit/">Bearbeiten</a>
             <a class="btn btn-sm btn-outline-danger" href="/invoices/{{ invoice.id }}/delete/">Löschen</a>
         </td>
